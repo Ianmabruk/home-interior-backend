@@ -51,15 +51,41 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function isRetryableCloudinaryError(err) {
+const TRANSIENT_NETWORK_CODES = new Set([
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EAI_AGAIN',
+])
+
+export function getCloudinaryErrorCodes(err, codes = new Set(), seen = new Set()) {
+  if (!err || seen.has(err)) return codes
+  seen.add(err)
+  if (typeof err.code === 'string') codes.add(err.code)
+  if (Array.isArray(err.errors)) {
+    err.errors.forEach((nested) => getCloudinaryErrorCodes(nested, codes, seen))
+  }
+  if (err.cause) getCloudinaryErrorCodes(err.cause, codes, seen)
+  return codes
+}
+
+export function isRetryableCloudinaryError(err) {
   if (!err) return false
   const httpCode = err?.http_code
   if (httpCode && httpCode >= 500) return true
-  if (err?.message?.includes('timed out')) return true
-  if (err?.message?.includes('ECONNRESET')) return true
-  if (err?.message?.includes('ETIMEDOUT')) return true
+  if (/timed out|ECONNRESET|ETIMEDOUT/i.test(err?.message || '')) return true
+  if ([...getCloudinaryErrorCodes(err)].some((code) => TRANSIENT_NETWORK_CODES.has(code))) return true
   if (err?.name === 'TypeError') return true
   return false
+}
+
+export function getCloudinaryErrorMessage(err) {
+  if (err?.message) return err.message
+  const codes = [...getCloudinaryErrorCodes(err)]
+  if (codes.length > 0) return `Cloudinary network error (${codes.join(', ')})`
+  return `${err?.name || 'Unknown Cloudinary error'}`
 }
 
 export const uploadImage = async (buffer, mimetype, folder, originalName, uploadId = null) => {

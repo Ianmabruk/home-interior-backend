@@ -3,7 +3,12 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 import { supabase, isSupabaseConfigured } from '../config/supabase.js'
-import { uploadImage, isImageCloudinaryConfigured } from '../services/cloudinaryImageService.js'
+import {
+  uploadImage,
+  isImageCloudinaryConfigured,
+  isRetryableCloudinaryError,
+  getCloudinaryErrorMessage,
+} from '../services/cloudinaryImageService.js'
 import { failure } from '../utils/response.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -191,19 +196,26 @@ export async function uploadFile(buffer, mimetype, folder, originalName, uploadI
         isLocal: false,
       }
     } catch (cloudErr) {
-      console.error('[uploadService] Cloudinary upload failed:', cloudErr?.message || cloudErr)
+      const cloudinaryErrorMessage = getCloudinaryErrorMessage(cloudErr)
+      console.error('[uploadService] Cloudinary upload failed:', cloudinaryErrorMessage)
 
-      const isTimeout = cloudErr?.message?.includes('timed out') || cloudErr?.http_code === 408 || cloudErr?.http_code === 504
-      const isTransientServiceError = Number(cloudErr?.http_code) >= 500 || cloudErr?.message?.includes('ECONN') || cloudErr?.message?.includes('fetch failed') || cloudErr?.message?.includes('network')
+      const errorCodes = [...getCloudinaryErrorCodes(cloudErr)]
+      const isTimeout = cloudErr?.message?.includes('timed out')
+        || cloudErr?.http_code === 408
+        || cloudErr?.http_code === 504
+        || errorCodes.includes('ETIMEDOUT')
+      const isTransientServiceError = Number(cloudErr?.http_code) >= 500
+        || isRetryableCloudinaryError(cloudErr)
+        || /fetch failed|network/i.test(cloudinaryErrorMessage)
       const clientErrorStatus = Number(cloudErr?.status)
       const isClientError = clientErrorStatus >= 400 && clientErrorStatus < 500
 
       if (process.env.NODE_ENV === 'production' || isClientError) {
-        const status = isTimeout ? 408 : (isTransientServiceError ? 502 : (isClientError ? clientErrorStatus : 500))
+        const status = isTimeout ? 504 : (isTransientServiceError ? 502 : (isClientError ? clientErrorStatus : 500))
         const guidance = isTimeout
-          ? ` Upload timed out. The file (${bufferSizeMB}MB) may be too large for the current connection. Try reducing the file size or using a smaller image.`
+          ? ' Cloudinary could not be reached before the connection timed out. Check backend outbound network access and try again.'
           : ''
-        throw failure(status, `Cloudinary upload failed: ${cloudErr?.message || 'Unknown Cloudinary error'}${guidance}`)
+        throw failure(status, `Cloudinary upload failed: ${cloudinaryErrorMessage}${guidance}`)
       }
 
       const allowLocalFallback = process.env.NODE_ENV === 'test' || process.env.ALLOW_LOCAL_UPLOADS === 'true'
@@ -212,7 +224,7 @@ export async function uploadFile(buffer, mimetype, folder, originalName, uploadI
           const local = await uploadToLocal(optimizedBuffer, optimizedMimetype, folder)
           recordFailedUpload({
             time: new Date().toISOString(),
-            reason: cloudErr?.message || String(cloudErr),
+            reason: cloudinaryErrorMessage,
             intended: { provider: 'cloudinary', folder, originalName },
             localPath: local.path,
             mimeType: optimizedMimetype,
@@ -238,10 +250,11 @@ export async function uploadFile(buffer, mimetype, folder, originalName, uploadI
         }
       }
 
+      const status = isTimeout ? 504 : (isTransientServiceError ? 502 : 500)
       const guidance = isTimeout
-        ? ` Upload timed out. The file (${bufferSizeMB}MB) may be too large for the current connection. Try reducing the file size or using a smaller image.`
+        ? ' Cloudinary could not be reached before the connection timed out. Check backend outbound network access and try again.'
         : ''
-      throw failure(408, `${cloudErr?.message || 'Cloudinary upload failed'}${guidance}`)
+      throw failure(status, `${cloudinaryErrorMessage}${guidance}`)
     }
   }
 
