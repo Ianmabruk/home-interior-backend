@@ -416,16 +416,16 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
         if (!isVideoCloudinaryConfigured()) {
           throw failure(503, 'Video upload service is not configured.')
         }
-        return uploadVideo(f.buffer, f.mimetype, 'blogs', f.originalname)
+        return { uploaded: await uploadVideo(f.buffer, f.mimetype, 'blogs', f.originalname), isVideo: true }
       }
-      return uploadFile(f.buffer, f.mimetype, 'blogs', f.originalname)
+      return { uploaded: await uploadFile(f.buffer, f.mimetype, 'blogs', f.originalname), isVideo: false }
     }))
-    uploads.forEach((uploaded) => {
+    uploads.forEach(({ uploaded, isVideo }) => {
       mediaAssets.push({
         secureUrl: uploaded.url,
         publicId: uploaded.publicId || uploaded.path,
         assetId: uploaded.assetId || null,
-        resourceType: uploaded.resourceType || (uploaded.url?.includes('/video/upload/') ? 'video' : 'image'),
+        resourceType: uploaded.resourceType || (isVideo ? 'video' : 'image'),
         type: uploaded.type || 'upload',
         version: uploaded.version ?? null,
         format: uploaded.format || null,
@@ -439,6 +439,17 @@ async function createBlog(data, imageFile, videoFile, contentFiles = [], homepag
     })
   }
   mediaAssets.forEach((asset) => mediaUrls.push(asset.secureUrl))
+  const uniqueMediaAssets = []
+  const uniqueMediaUrls = []
+  const seenMediaUrls = new Set()
+  for (const asset of mediaAssets) {
+    if (!asset?.secureUrl || seenMediaUrls.has(asset.secureUrl)) continue
+    seenMediaUrls.add(asset.secureUrl)
+    uniqueMediaAssets.push(asset)
+    uniqueMediaUrls.push(asset.secureUrl)
+  }
+  mediaAssets.splice(0, mediaAssets.length, ...uniqueMediaAssets)
+  mediaUrls.splice(0, mediaUrls.length, ...uniqueMediaUrls)
   if (mediaUrls.length > 0) createData.mediaUrls = mediaUrls
   if (mediaAssets.length > 0) createData.mediaAssets = mediaAssets
 
@@ -628,15 +639,15 @@ async function updateBlog(id, data, imageFile, videoFile, contentFiles = [], rem
         if (!isVideoCloudinaryConfigured()) {
           throw failure(503, 'Video upload service is not configured.')
         }
-        return uploadVideo(f.buffer, f.mimetype, 'blogs', f.originalname)
+        return { uploaded: await uploadVideo(f.buffer, f.mimetype, 'blogs', f.originalname), isVideo: true }
       }
-      return uploadFile(f.buffer, f.mimetype, 'blogs', f.originalname)
+      return { uploaded: await uploadFile(f.buffer, f.mimetype, 'blogs', f.originalname), isVideo: false }
     }))
-    const uploadedAssets = uploads.map((uploaded) => ({
+    const uploadedAssets = uploads.map(({ uploaded, isVideo }) => ({
       secureUrl: uploaded.url,
       publicId: uploaded.publicId || uploaded.path,
       assetId: uploaded.assetId || null,
-      resourceType: uploaded.resourceType || (uploaded.url?.includes('/video/upload/') ? 'video' : 'image'),
+      resourceType: uploaded.resourceType || (isVideo ? 'video' : 'image'),
       type: uploaded.type || 'upload',
       version: uploaded.version ?? null,
       format: uploaded.format || null,

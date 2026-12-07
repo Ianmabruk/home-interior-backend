@@ -64,6 +64,9 @@ export const uploadFields = (fields) => {
     if (f.name === 'video') {
       perFieldTypes.set(f.name, ALLOWED_VIDEO_TYPES)
       perFieldSizeLimits.set(f.name, MAX_VIDEO_FILE_SIZE_BYTES)
+    } else if (f.name === 'contentImages') {
+      perFieldTypes.set(f.name, [...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES])
+      perFieldSizeLimits.set(f.name, MAX_VIDEO_FILE_SIZE_BYTES)
     } else {
       perFieldTypes.set(f.name, ALLOWED_IMAGE_TYPES)
       perFieldSizeLimits.set(f.name, MAX_FILE_SIZE_BYTES)
