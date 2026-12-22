@@ -47,14 +47,14 @@ export const HomePage = memo(() => {
           setHeroImages(homeHeroImages)
           hasLoadedData.current = true
         } else {
-          const heroRes2 = await api.get('/hero-media', { signal })
+          const heroRes2 = await api.get('/content/hero-media', { signal })
           const heroData = heroRes2.data
           const heroList = Array.isArray(heroData) ? heroData : []
           setHeroImages(heroList)
           if (heroList.length > 0) hasLoadedData.current = true
         }
       } else {
-        const heroRes2 = await api.get('/hero-media', { signal })
+        const heroRes2 = await api.get('/content/hero-media', { signal })
         const heroData = heroRes2.data
         const heroList = Array.isArray(heroData) ? heroData : (heroData || [])
         setHeroImages(heroList)
@@ -95,6 +95,7 @@ export const HomePage = memo(() => {
         payload?.type === 'circular-tabs-changed'
       ) {
         clearApiCache('/homepage')
+        clearApiCache('/content/hero-media')
         clearApiCache('/circular-tabs')
         const controller = new AbortController()
         loadData(controller.signal)
