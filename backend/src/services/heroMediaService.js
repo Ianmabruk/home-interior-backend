@@ -61,6 +61,9 @@ async function createHeroMedia(data, files = []) {
   if (mediaUrls.length > 0) {
     createData.imageUrl = mediaUrls[0]
     createData.mediaUrls = mediaUrls
+    if (uploadedPaths.length > 0) {
+      createData.cloudinaryId = uploadedPaths[0]
+    }
   }
 
   let item
@@ -98,6 +101,9 @@ async function updateHeroMedia(id, data, files = []) {
     })
     updateData.mediaUrls = mediaUrls
     updateData.imageUrl = mediaUrls[0]
+    if (newUploadedPaths.length > 0) {
+      updateData.cloudinaryId = newUploadedPaths[0]
+    }
   }
 
   let item
